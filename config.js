@@ -1,18 +1,8 @@
-/* إعدادات الموقع: كل ما يتغير موجود هنا */
+/* المنتجات والأسعار والتوصيل تأتي من لوحة الإدارة. هنا فقط عنوان قاعدة البيانات ورقم التواصل.
+   The publishable key is meant for browsers; access is enforced by the database rules. */
 window.SITE = {
-  whatsapp: "972525243100",          // رقم استقبال الطلبات (بصيغة دولية بدون +)
-  phoneText: "052-524-3100",
-  moq: 30,                           // الحد الأدنى لكل منتج: من هنا يبدأ شريط السحب
-  maxCartons: 150,                   // نهاية شريط السحب لكل منتج
-  freeDeliveryFrom: 1000,            // توصيل مجاني ابتداء من (₪)
-  deliveryFee: 50,                   // رسوم توصيل تجريبية تحت هذا المبلغ
-  samplePrices: true,                // غيّرها إلى false بعد وضع الأسعار الحقيقية
-  areas: ["الشمال", "حيفا والكريوت", "المركز"],
-  // price = سعر الكرتون عند الحد الأدنى، minPrice = سعر الكرتون عند maxCartons. السعر ينزل تدريجيا بينهما.
-  products: [
-    { id: "balls",   name: "كرات تمريتي – سمسم بالطحينة", desc: "كرات تمر مغطاة بالسمسم ومحشوة بالطحينة", tags: ["طبيعي", "سناك"], img: "img/balls.webp", price: 25, minPrice: 19 },
-    { id: "special", name: "تمريتي سبيشل", desc: "بسكويت القمح الأبيض المحشو بالتمر", tags: ["بدون سكر مضاف", "لعلبة المدرسة"], img: "img/special.webp", price: 25, minPrice: 19 },
-    { id: "brown",   name: "معمولستا – معمول القمح الأسمر بالتمر", desc: "غني بالألياف", tags: ["بدون سكر مضاف", "غني بالألياف"], img: "img/brown.webp", price: 25, minPrice: 19 },
-    { id: "white",   name: "معمولستا – معمول القمح الأبيض بالتمر", desc: "طاقة طبيعية", tags: ["بدون سكر مضاف"], img: "img/white.webp", price: 25, minPrice: 19 }
-  ]
+  url: "https://vetztnahbfvdhhivsqxg.supabase.co",
+  key: "sb_publishable_rlxouTf1rGbNgt8TxJ2c_A_Yk7FBplu",
+  whatsapp: "972525243100",
+  phoneText: "052-524-3100"
 };

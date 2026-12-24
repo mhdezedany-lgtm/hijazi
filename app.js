@@ -1,183 +1,215 @@
 {
-const C = window.SITE, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const C = window.SITE, api = window.shopApi, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
-const money = n => { n = Math.round(n * 100) / 100; return n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 }) + " ₪"; };
-const cartons = n => n === 1 ? "كرتون واحد" : n === 2 ? "كرتونان" : n >= 3 && n <= 10 ? n + " كراتين" : n + " كرتون";
+const src = u => /^(https:\/\/|img\/)/.test(u || "") ? esc(u) : "img/logo.webp";
+const money = n => { n = Math.round(n * 100) / 100; return `<bdi dir="ltr">${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0 })} ₪</bdi>`; };
+const count = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+const boxes = n => count(n, "علبة واحدة", "علبتان", "علب", "علبة"), cartons = n => count(n, "كرتونة واحدة", "كرتونتان", "كراتين", "كرتونة");
+const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const I = {
   no: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', leaf: '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 14M5 21c2-6 5-9 9-11"/>',
   seal: '<circle cx="12" cy="9" r="6"/><path d="M9 14l-2 7 5-3 5 3-2-7M10 9l1.500 1.500L14.500 7.500"/>', date: '<ellipse cx="12" cy="14" rx="5" ry="7"/><path d="M12 7c0-3 2-5 5-5M12 11v6"/>',
   truck: '<path d="M22 6H9v11h13zM9 10H5l-3 4v3h7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', chat: '<path d="M21 12a8.500 8.500 0 0 1-12.500 7.500L3 21l1.500-5A8.500 8.500 0 1 1 21 12z"/>',
-  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', ok: '<path d="M5 13l5 5L20 6"/>'
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', ok: '<path d="M5 13l5 5L20 6"/>', shop: '<path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM10 20v-5h4v5"/>', home: '<path d="M3 11l9-8 9 8M6 9v11h12V9M10 20v-6h4v6"/>'
 };
 const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
 $$("[data-i]").forEach(e => e.insertAdjacentHTML("afterbegin", ic(e.dataset.i)));
 
-/* الحالة: محفوظة في متصفح الزبون فقط */
-const KEY = "hijazi-order-1", blank = () => ({ cart: {}, step: 0, type: "", form: { pay: "cash" }, last: null });
-let S = blank();
-try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
-for (const k in S.cart) S.cart[k] = S.cart[k] > 0 ? Math.min(C.maxCartons, Math.max(C.moq, S.cart[k])) : 0;
+/* Saved in the customer's browser only: cart (in boxes), who they are, contact details, and the total they last saw */
+const KEY = "hijazi-shop-2", FORM = { get: "delivery", area: "", name: "", phone: "", address: "", notes: "" };
+let S = { cart: {}, kind: "", form: FORM, seen: null, last: null, req: null };
+try { const old = JSON.parse(localStorage.getItem(KEY) || "{}"); S = { ...S, ...old, form: { ...FORM, ...old.form } }; } catch (e) {}
+S.cart = Object.fromEntries(Object.entries(S.cart || {}).filter(([, n]) => Number.isInteger(n) && n > 0));
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
-/* السعر: ينزل تدريجيا من price إلى minPrice كلما زادت الكمية */
-const P = id => C.products.find(p => p.id === id);
-const unit = (p, q) => Math.round((p.price - (p.price - p.minPrice) * (Math.min(Math.max(q, C.moq), C.maxCartons) - C.moq) / (C.maxCartons - C.moq)) * 10) / 10; // تقريب إلى 10 أغورات
-const lines = () => C.products.filter(p => S.cart[p.id] > 0).map(p => ({ id: p.id, name: p.name, q: S.cart[p.id], u: unit(p, S.cart[p.id]) }));
-function totals(l = lines()) {
-  const n = l.reduce((s, i) => s + i.q, 0), sub = l.reduce((s, i) => s + i.q * i.u, 0), full = l.reduce((s, i) => s + i.q * P(i.id).price, 0);
-  const del = !sub || sub >= C.freeDeliveryFrom ? 0 : C.deliveryFee;
-  return { n, sub, del, saved: full - sub, total: sub + del };
-}
-const N = 25;
-function slider(p, where) {
-  return `<div class="ps" data-w="${p.id}"><div class="two"><div><small>المجموع</small><b class="tp"></b><small class="cq"></small></div><div><small>سعر الوحدة (كرتون)</small><b class="up"></b><small class="sv"></small></div></div>
-  <div class="top"><span>الكمية</span><div class="st"><button type="button" data-d="1" aria-label="زيادة كرتون">+</button><input inputmode="numeric" id="n-${where}-${p.id}" aria-label="عدد الكراتين – ${esc(p.name)}"><button type="button" data-d="-1" aria-label="إنقاص كرتون">−</button></div></div>
-  <div class="bars" aria-hidden="true">${Array.from({ length: N }, (_, i) => `<i style="height:${Math.round(100 - i * 70 / (N - 1))}%"></i>`).join("")}</div>
-  <input type="range" id="r-${where}-${p.id}" min="${C.moq}" max="${C.maxCartons}" step="1" aria-label="اسحب لتغيير الكمية – ${esc(p.name)}">
-  <div class="ends"><span>${cartons(C.moq)}<br><i> · </i>${money(p.price)}</span><span>${cartons(C.maxCartons)}<br><i> · </i>${money(p.minPrice)}</span></div>
-  <button type="button" class="btn w add" data-a="toggle" data-v="${p.id}"></button></div>`;
-}
-const clearErr = () => ["#e", "#ce"].forEach(k => { const e = $(k); if (e) e.textContent = ""; });
-function setQ(id, v) { S.cart[id] = Math.max(C.moq, Math.min(C.maxCartons, Math.round(+v) || 0)); save(); clearErr(); sync(); }
-function sync() {
-  $$("[data-w]").forEach(w => {
-    const p = P(w.dataset.w), inCart = S.cart[p.id] > 0, q = S.cart[p.id] || C.moq, part = (q - C.moq) / (C.maxCartons - C.moq), u = unit(p, q), off = Math.round((1 - u / p.price) * 100);
-    w.querySelector(".up").textContent = money(u); w.querySelector(".tp").textContent = money(q * u); w.querySelector(".cq").textContent = cartons(q);
-    w.querySelector(".sv").textContent = off > 0 ? `وفّرت ${off}%` : "ينزل مع الكمية";
-    const r = w.querySelector("[type=range]"), n = w.querySelector(".st input");
-    r.value = q; r.style.setProperty("--p", part * 100 + "%"); r.setAttribute("aria-valuetext", `${cartons(q)}، ${money(u)} للكرتون`);
-    if (document.activeElement !== n) n.value = q;
-    const b = w.querySelector(".add"); b.textContent = inCart ? "✓ في الطلب · إزالة" : "أضف إلى الطلب"; b.classList.toggle("d", inCart); w.classList.toggle("off", !inCart);
-    w.querySelectorAll(".bars i").forEach((b, i) => b.classList.toggle("on", i < Math.max(1, Math.ceil(part * N))));
-  });
-  const t = totals(), v = view();
-  const s = $("#sum"); if (s) s.innerHTML = sumHtml(t);
-  const onHome = v === "home", inQty = v === "order" && S.step === 3;
-  $("#bar").hidden = !(t.n && onHome || inQty);
-  document.body.classList.toggle("bar", !$("#bar").hidden);
-  $("#bar b").textContent = money(t.sub);
-  $("#bar small").textContent = cartons(t.n || 0) + (t.saved ? ` · وفّرت ${money(t.saved)}` : "");
-  $("#barGo").textContent = inQty ? "التالي" : "أكمل الطلب";
-}
-const sumHtml = t => `<div><span>المنتجات (${cartons(t.n)})</span><span>${money(t.sub)}</span></div>
-${t.saved ? `<div class="ok"><span>وفّرت بفضل الكمية</span><span>${money(t.saved)}</span></div>` : ""}
-<div><span>التوصيل</span><span>${t.del ? money(t.del) : "مجاني"}</span></div>
-<div class="t"><span>المجموع</span><span>${money(t.total)}</span></div>
-${t.n ? `<div><span>معدّل سعر الوحدة (بدون التوصيل)</span><span>${money(t.sub / t.n)}</span></div>` : ""}
-${t.del && t.sub ? `<p class="note">أضف ${money(C.freeDeliveryFrom - t.sub)} لتحصل على توصيل مجاني.</p>` : ""}`;
-const sample = C.samplePrices ? '<p class="note">الأسعار ورسوم التوصيل تجريبية وليست نهائية.</p>' : "";
+let CAT = null, raw = "", failed = false;            // catalog from the server
+let QT = null, waiting = false, quoteFailed = false; // server total for the cart
+let changed = null, gone = [], sending = false, err = "";
 
-/* الأسئلة */
-const TYPES = ["بقالة / ميني ماركت", "مخبز أو مقهى", "عطارة / محل تسالي", "سوبرماركت / شبكة", "غير ذلك"];
-const opt = (a, v, html, on, multi) => `<button type="button" class="opt" data-a="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${html}${multi ? `<em>${on ? "✓" : ""}</em>` : ""}</button>`;
-const Q = [
-  () => `<h2>لمن الطلب؟</h2><div class="opts">${opt("who", "shop", "<span>لمحل أو مصلحة<small>طلب بالجملة بالكراتين</small></span>")}${opt("who", "private", "<span>لي وللعائلة<small>زبون خاص</small></span>")}</div>`,
-  () => `<h2>ما نوع المحل؟</h2><div class="opts">${TYPES.map(t => opt("type", t, `<span>${t}</span>`, S.type === t)).join("")}</div>`,
-  () => `<h2>أي منتجات تهمّك؟</h2><p class="note">يمكنك اختيار أكثر من منتج.</p><div class="opts">${C.products.map(p => opt("pick", p.id, `<img src="${p.img}" alt=""><span>${esc(p.name)}<small>${esc(p.desc)}</small></span>`, S.cart[p.id] > 0, 1)).join("")}</div><p class="err" id="e" role="alert"></p><button class="btn w" data-a="next">التالي</button>`,
-  () => `<h2>كم كرتونا من كل منتج؟</h2><p>اسحب الشريط: كلما زادت الكمية نزل سعر الكرتون. يبدأ الشريط من الحد الأدنى: ${cartons(C.moq)} لكل منتج.</p>${lines().map(i => `<div class="box"><div class="row"><img src="${P(i.id).img}" alt=""><h3>${esc(i.name)}</h3></div><div style="margin-top:12px">${slider(P(i.id), "q")}</div></div>`).join("")}<div style="margin-top:14px">${sample}</div><p class="err" id="e" role="alert"></p>`,
-  () => `<h2>إلى أين نوصّل؟</h2><div class="opts">${C.areas.map(a => opt("area", a, `<span>${a}</span>`, S.form.area === a)).join("")}</div>`
-];
-const PRIVATE = () => `<div class="done"><h2>أهلا وسهلا!</h2><p>البيع عبر الموقع للمحلات فقط. للزبائن الأفراد: تجدون منتجاتنا في طمرة – سوق نادر بقاعي.</p><div class="acts" style="justify-content:center;margin-top:20px"><a class="btn" href="#home">إلى الصفحة الرئيسية</a><button class="btn d" data-a="back">رجوع</button></div></div>`;
-function drawOrder() {
-  if (S.step > 2 && !lines().length) S.step = 2;
-  $("#order").innerHTML = `<div class="in">${S.step === "private" ? PRIVATE() : `<div class="prog"><button class="lnk" data-a="back">رجوع</button><div><i style="width:${(S.step + 1) / Q.length * 100}%"></i></div><span>${S.step + 1} من ${Q.length}</span></div>${Q[S.step]()}${S.step < 3 && lines().length ? '<p style="text-align:center"><button class="lnk" data-a="skip">تخطَّ الأسئلة إلى إتمام الطلب</button></p>' : ""}`}</div>`;
-}
-const step = n => { S.step = n; save(); drawOrder(); sync(); scrollTo(0, 0); };
+const P = id => CAT?.products.find(p => p.id === id);
+const step = p => CAT.business ? p.pack_size : 1, MAX = 10000;
+const qty = (p, q) => CAT.business ? cartons(q / p.pack_size) : boxes(q);
+const unit = (p, q) => Number(p.steps.filter(s => s.from <= Math.max(q, 1)).at(-1).price);
+const items = () => (CAT?.products || []).filter(p => S.cart[p.id] > 0).map(p => ({ id: p.id, units: S.cart[p.id] }));
+const areaId = () => S.form.get === "delivery" && S.form.area ? +S.form.area : null;
 
-/* إتمام الطلب */
-const F = [["shop", "اسم المحل", "text", "organization"], ["name", "اسم الشخص المسؤول", "text", "name"], ["phone", "رقم الهاتف", "tel", "tel"], ["tax", "رقم المشغّل المرخّص / ح.ف (اختياري)", "text", "off"], ["address", "البلدة والعنوان", "text", "street-address"]];
-const PAY = { cash: ["نقدا عند التسليم", "تدفع عند استلام البضاعة"], card: ["بطاقة ائتمان", "تجريبي: الدفع الإلكتروني لم يُفعّل بعد، ولن يتم خصم أي مبلغ"] };
-function drawCheckout() {
-  const l = lines();
-  $("#checkout").innerHTML = `<div class="in"><h2>إتمام الطلب</h2>${!l.length ? `<p style="margin:12px 0 20px">لم تختر منتجات بعد.</p><a class="btn" href="#order">ابدأ الطلب</a>` : `
-  <div class="box">${l.map(i => `<div class="item"><div class="row"><img src="${P(i.id).img}" alt=""><h3>${esc(i.name)}</h3></div>${slider(P(i.id), "c")}</div>`).join("")}<p style="margin-top:10px"><button class="lnk" data-a="more">أضف منتجا آخر</button></p></div>
-  <div class="box sum"><div id="sum" style="display:block;padding:0"></div>${sample}</div>
-  <div class="box"><h3>تفاصيل المحل</h3>${F.map(([k, t, ty, ac]) => `<label class="f">${t}<input id="f-${k}" data-f="${k}" type="${ty}" autocomplete="${ac}" value="${esc(S.form[k])}"></label>`).join("")}
-  <label class="f">منطقة التوصيل<select id="f-area" data-f="area"><option value="">اختر المنطقة</option>${C.areas.map(a => `<option ${S.form.area === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
-  <label class="f">ملاحظات (اختياري)<textarea id="f-notes" data-f="notes" rows="2" placeholder="مثلا: ساعات استلام البضاعة">${esc(S.form.notes)}</textarea></label></div>
-  <div class="box"><h3>طريقة الدفع</h3>${Object.entries(PAY).map(([k, [a, b]]) => `<label class="pay"><input type="radio" name="pay" data-f="pay" value="${k}" ${S.form.pay === k ? "checked" : ""}><span>${a}<small>${b}</small></span></label>`).join("")}</div>
-  <p class="err" id="ce" role="alert"></p><button class="btn w" style="margin-top:16px" data-a="place">تأكيد الطلب</button>`}</div>`;
+/* Redraw only when the content changed, and keep the place of someone who is typing */
+function put(el, html) {
+  if (!el || el.drawn === html) return; const a = document.activeElement, id = el.contains(a) ? a.id : "", sel = id && a.type === "text" ? [a.selectionStart, a.selectionEnd] : null;
+  el.innerHTML = el.drawn = html; const n = id && document.getElementById(id); if (n) { n.focus({ preventScroll: true }); if (sel) try { n.setSelectionRange(...sel); } catch (e) {} }
 }
-function place() {
-  const t = totals(), bad = [];
-  if (!t.n) bad.push("منتج واحد على الأقل");
-  const need = { shop: "اسم المحل", name: "اسم الشخص المسؤول", phone: "رقم هاتف صحيح", address: "العنوان", area: "منطقة التوصيل" };
-  let first;
-  for (const k in need) {
-    const v = String(S.form[k] || "").trim(), no = k === "phone" ? !/^(0|972)\d{8,9}$/.test(v.replace(/\D/g, "")) : !v, el = $("#f-" + k);
-    el.setAttribute("aria-invalid", no); if (no) { bad.push(need[k]); first = first || el; }
+
+/* ---- product card and quantity ---- */
+function range(p, i) {
+  const s = p.steps, k = CAT.business ? p.pack_size : 1, a = Math.ceil(s[i].from / k), b = s[i + 1] ? Math.ceil(s[i + 1].from / k) - 1 : 0, name = CAT.business ? "كرتونة" : "علبة", few = CAT.business ? "كراتين" : "علب";
+  return !b ? `من ${a} ${a <= 10 && a > 2 ? few : name} وأكثر` : a === b ? `${a} ${name}` : `${a}–${b} ${b <= 10 ? few : name}`;
+}
+function stepper(p, where) {
+  const q = S.cart[p.id] || 0, id = `${where}-${esc(p.id)}`, k = step(p);
+  return `<div class="top"><span>${CAT.business ? "الكراتين" : "العلب"}</span><div class="st"><button type="button" id="u-${id}" data-a="more" data-v="${esc(p.id)}" aria-label="زيادة – ${esc(p.name)}" ${q + k > MAX ? "disabled" : ""}>+</button><input type="text" inputmode="numeric" id="n-${id}" data-q="${esc(p.id)}" value="${q / k}" aria-label="الكمية – ${esc(p.name)}"><button type="button" id="d-${id}" data-a="less" data-v="${esc(p.id)}" aria-label="إنقاص – ${esc(p.name)}">−</button></div></div>`;
+}
+function widget(p) {
+  const q = S.cart[p.id] || 0, u = unit(p, q || step(p)), pack = unit(p, p.pack_size) * p.pack_size, at = p.steps.filter(s => s.from <= (q || step(p))).length - 1;
+  return `<div class="two"><div><small>سعر العلبة</small><b>${money(u)}</b></div><div>${q ? `<small>${qty(p, q)}</small><b>${money(u * q)}</b>` : `<small>كرتونة ${p.pack_size} علبة</small><b>${money(pack)}</b>`}</div></div>
+  ${p.steps.length > 1 ? `<ul class="steps" aria-label="السعر حسب الكمية">${p.steps.map((s, i) => { const next = p.steps[i + 1]; return CAT.business && next && Math.ceil(next.from / p.pack_size) <= Math.ceil(s.from / p.pack_size) ? "" : `<li class="${i === at ? "on" : ""}"><span>${range(p, i)}</span><b>${money(s.price)}</b></li>`; }).join("")}</ul>` : ""}
+  ${CAT.promotions.filter(o => o.products.includes(p.id)).map(o => `<p class="offer">${offer(o)}</p>`).join("")}
+  ${!p.available ? '<p class="out">غير متوفر حاليا</p>' : q ? stepper(p, "h") : `<button type="button" class="btn w add" id="a-${esc(p.id)}" data-a="add" data-v="${esc(p.id)}">أضف إلى السلة</button>`}`;
+}
+const offer = o => `كل ${boxes(o.qty)} ${o.total_price != null ? `بـ ${money(o.total_price)}` : `بخصم ${+o.percent}%`}`;
+function setQ(id, v) {
+  const p = P(id); if (!p || sending) return; const k = step(p), q = Math.max(0, Math.min(Math.floor(MAX / k), Math.round(+v) || 0)) * k;
+  if (q) S.cart[id] = q; else delete S.cart[id]; err = ""; S.req = null; save(); requote(true); draw();
+}
+
+/* ---- totals: always from the server ---- */
+let turn = 0, timer, byUser = false;
+function requote(user) {
+  byUser ||= user; const my = ++turn; clearTimeout(timer);
+  if (!items().length) { QT = null; waiting = quoteFailed = byUser = false; changed = null; S.seen = null; save(); return; }
+  waiting = true; timer = setTimeout(async () => {
+    try {
+      const q = await api.quote(items(), areaId()); if (my !== turn) return;
+      // The customer changed the cart: the new total is what they asked for. Otherwise a price moved and they must agree to it.
+      if (byUser) { if (changed) changed = {}; } else if (S.seen != null && q.total !== S.seen) changed = { from: changed ? changed.from : S.seen, to: q.total };
+      if (changed && changed.from === q.total) changed = null;
+      QT = q; quoteFailed = false; S.seen = q.total; save();
+    } catch (e) {
+      if (my !== turn) return; QT = null; quoteFailed = true; const m = String(e.message);
+      if (/bad_area/.test(m)) { S.form.area = ""; save(); waiting = false; return load(true); }
+      if (/unavailable|whole_cartons/.test(m) && Date.now() - lastLoad > 2000) load(true);
+    }
+    waiting = byUser = false; draw();
+  }, user ? 200 : 0);
+}
+
+/* ---- catalog: loaded at start, on every change signal, when the page comes back, and once a minute ---- */
+let loading = false, again = false, lastLoad = 0, soon;
+async function load(force) {
+  if (loading) { again = true; return; } loading = true;
+  try {
+    const c = await api.catalog(), s = JSON.stringify(c); failed = false; lastLoad = Date.now();
+    if (s !== raw || force) {
+      const names = Object.fromEntries((CAT?.products || []).map(p => [p.id, p.name])); raw = s; CAT = c;
+      for (const id of Object.keys(S.cart)) {
+        const p = P(id); if (!p || !p.available) { gone.push(p?.name || names[id] || "منتج"); delete S.cart[id]; }
+        else if (S.cart[id] % step(p)) S.cart[id] = Math.ceil(S.cart[id] / step(p)) * step(p);
+      }
+      if (S.form.area && !CAT.areas.some(a => a.id === +S.form.area)) S.form.area = "";
+      if (S.form.get === "delivery" && !CAT.areas.length) S.form.get = "pickup";
+      save(); requote(false);
+    }
+  } catch (e) { console.error(e); failed = !CAT; }
+  loading = false; draw(); if (again) { again = false; load(); }
+}
+// Signals can come in bursts, and anyone could send one: at most one request every 3 seconds, spread between visitors.
+const signal = () => { soon ||= setTimeout(() => { soon = 0; load(); }, Math.max(lastLoad + 3000 - Date.now(), 0) + 200 + Math.random() * 600); };
+
+/* ---- drawing ---- */
+const view = () => ["cart", "shop", "done"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+function draw() {
+  const n = items().reduce((s, i) => s + i.units, 0), v = view(), stop = CAT && !CAT.accepting_orders;
+  put($("#notice"), [CAT?.notice && esc(CAT.notice), stop && "لا نستقبل طلبات جديدة حاليا. يمكنك تصفح المنتجات والأسعار."].filter(Boolean).map(t => `<p>${t}</p>`).join("")); $("#notice").hidden = !$("#notice").drawn;
+  $$("[data-n]").forEach(e => e.textContent = n ? ` (${n})` : "");
+  if (v === "home") home(); if (v === "cart") cart(); if (v === "done") done();
+  $("#bar").hidden = !(n && ["home", "shop"].includes(v)); document.body.classList.toggle("bar", !$("#bar").hidden);
+  if (n && CAT) put($("#barT"), `<b class="${waiting ? "old" : ""}">${QT ? money(QT.subtotal) : "…"}</b><small>${CAT.business ? cartons(items().reduce((s, i) => s + i.units / P(i.id).pack_size, 0)) : boxes(n)}${QT && +QT.discount ? ` · وفّرت ${money(QT.discount)}` : ""}</small>`);
+}
+function home() {
+  if (!CAT) return put($("#cards"), failed ? '<div class="box state"><p>تعذر تحميل المنتجات. تحقق من الاتصال بالإنترنت.</p><button class="btn" data-a="retry">حاول مرة أخرى</button></div>' : '<p class="state" role="status">جار تحميل المنتجات والأسعار…</p>');
+  // Pictures stay in place; only the price part under them is redrawn.
+  put($("#cards"), CAT.products.map(p => `<article class="card"><img src="${src(p.img)}" alt="${esc(p.name)}" loading="lazy"><div><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><div class="tags">${p.tags.map(t => `<span>${esc(t)}</span>`).join("")}</div><div class="ps" data-w="${esc(p.id)}"></div></div></article>`).join("") || '<p class="state">لا توجد منتجات حاليا</p>');
+  $$("#cards [data-w]").forEach(w => put(w, widget(P(w.dataset.w))));
+  $("#offers").hidden = !CAT.promotions.length;
+  put($("#offerList"), CAT.promotions.map(o => `<article class="box"><h3>${esc(o.name)}</h3><p class="big">${offer(o)}</p><p>${o.products.map(id => esc(P(id)?.name)).join("، ")}</p>${o.products.length > 1 ? '<p class="note">يمكن الخلط بين هذه المنتجات.</p>' : ""}${o.ends_on ? `<p class="note">حتى ${esc(o.ends_on.split("-").reverse().join("/"))}</p>` : ""}</article>`).join(""));
+  $("#kindNote").hidden = CAT.business || S.kind !== "shop";
+  const pack = CAT.products[0]?.pack_size || 12, a = CAT.areas;
+  put($("#facts"), `<div><b>${pack}</b>علبة في الكرتونة. المحلات تطلب كراتين كاملة</div>${CAT.free_delivery_from != null ? `<div><b>${money(CAT.free_delivery_from)}</b>توصيل مجاني ابتداء منها</div>` : ""}${a.length ? `<div><b>${a.length}</b><span>${a.length === 1 ? "بلدة توصيل" : "بلدات توصيل"}: ${a.map(x => esc(x.name)).join("، ")}</span></div>` : ""}`);
+  faq();
+}
+const changeBox = () => (gone.length ? `<div class="alert" role="alert"><p>لم يعد متوفرا وحذفناه من السلة: ${gone.map(esc).join("، ")}</p><button class="lnk" data-a="seen">حسنا</button></div>` : "")
+  + (changed ? `<div class="alert" role="alert"><p><b>تغيّر المجموع.</b> ${changed.from != null ? `كان ${money(changed.from)} وأصبح ${money(changed.to)}.` : `المجموع الآن ${QT ? money(QT.total) : "…"}.`}</p><button class="btn" id="agree" data-a="agree">موافق على المجموع الجديد</button></div>` : "");
+function cart() {
+  if (!CAT) return put($("#cItems"), failed ? '<p>تعذر تحميل السلة.</p><button class="btn" data-a="retry">حاول مرة أخرى</button>' : '<p role="status">جار التحميل…</p>');
+  const L = items(), some = L.length > 0, f = S.form, areas = CAT.areas, a = areas.find(x => x.id === +f.area), line = id => QT?.items.find(i => i.id === id);
+  put($("#cAlert"), changeBox());
+  put($("#cItems"), some ? L.map(i => { const p = P(i.id), l = line(i.id); return `<div class="item"><div class="row"><img src="${src(p.img)}" alt=""><div><h3>${esc(p.name)}</h3><p class="note">${money(unit(p, i.units))} للعلبة${CAT.business ? ` · ${money(unit(p, i.units) * p.pack_size)} للكرتونة` : ""}</p></div><b class="lt">${l && l.units === i.units ? money(l.line_total) : "…"}</b></div><div class="ps">${stepper(p, "c")}</div></div>`; }).join("") + '<p style="margin-top:10px"><a class="lnk" href="#products">أضف منتجا آخر</a></p>' : '<p>السلة فارغة.</p><a class="btn" style="margin-top:16px" href="#products">تصفح المنتجات</a>');
+  $$("#cGet,#cSum,#cPay").forEach(e => e.hidden = !some); if (!some) return;
+  put($("#cGet"), `<h3>الاستلام</h3>${areas.length ? `<label class="pay"><input type="radio" id="g1" name="get" data-f="get" value="delivery" ${f.get === "delivery" ? "checked" : ""}><span>توصيل إلى البيت أو المحل<small>${areas.map(x => `${esc(x.name)} ${+x.fee ? money(x.fee) : "مجاني"}`).join("، ")}</small></span></label>` : ""}
+  <label class="pay"><input type="radio" id="g2" name="get" data-f="get" value="pickup" ${f.get === "pickup" ? "checked" : ""}><span>استلام ذاتي<small>بدون رسوم. نتفق معك على المكان والموعد</small></span></label>
+  ${f.get === "delivery" ? `<label class="f">البلدة<select id="f-area" data-f="area"><option value="">اختر البلدة</option>${areas.map(x => `<option value="${x.id}" ${x.id === +f.area ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>${a?.days.length ? `<p class="note" style="margin-top:8px">أيام التوصيل: ${a.days.map(d => DAYS[d]).join("، ")}</p>` : ""}` : ""}`);
+  const free = CAT.free_delivery_from, needArea = f.get === "delivery" && !a;
+  put($("#cSum"), quoteFailed ? '<p>تعذر حساب المجموع.</p><button class="btn d" data-a="retry">حاول مرة أخرى</button>' : !QT ? '<p role="status">جار حساب المجموع…</p>' : `<div class="lines ${waiting ? "old" : ""}">${QT.items.map(i => `<div><span>${esc(i.name)} · ${boxes(i.units)}</span><span>${money(i.line_total)}</span></div>`).join("")}
+  ${+QT.discount ? `<div class="ok"><span>${QT.promotions.map(o => `${esc(o.name)}${o.times > 1 ? ` ×${o.times}` : ""}`).join("، ")}</span><span>− ${money(QT.discount)}</span></div>` : ""}
+  <div><span>${f.get === "pickup" ? "استلام ذاتي" : "التوصيل"}</span><span>${needArea ? "اختر البلدة" : +QT.delivery_fee ? money(QT.delivery_fee) : "مجاني"}</span></div><div class="t"><span>المجموع${needArea ? " قبل التوصيل" : ""}</span><span id="total">${money(QT.total)}</span></div></div>
+  ${CAT.prices_include_vat ? '<p class="note">الأسعار تشمل ضريبة القيمة المضافة.</p>' : ""}${f.get === "delivery" && free != null && +QT.subtotal < free ? `<p class="note">أضف ${money(free - QT.subtotal)} لتحصل على توصيل مجاني.</p>` : ""}`);
+  put($("#cPay"), !CAT.accepting_orders ? '<h3>الطلبات متوقفة</h3><p>لا نستقبل طلبات جديدة حاليا. سلتك محفوظة على هذا الجهاز.</p>'
+    : !CAT.online_payment ? `<h3>إتمام الطلب</h3><p>أرسل طلبك في واتساب، ونرد عليك لتأكيده والاتفاق على الدفع.</p>
+    ${QT && !waiting && !changed && !needArea ? `<a class="btn g w" id="waOrder" style="margin-top:14px" target="_blank" rel="noopener" href="${esc(waOrder())}">${ic("chat")}إرسال الطلب في واتساب</a>` : `<button class="btn g w" style="margin-top:14px" disabled>${changed ? "وافق على المجموع الجديد أولا" : needArea ? "اختر البلدة أولا" : "جار حساب المجموع…"}</button>`}
+    <button class="btn w" id="payOff" style="margin-top:12px" disabled>الدفع في الموقع غير متاح حاليا</button>`
+    : `<h3>تفاصيلك</h3>${[["name", "الاسم الكامل", "name"], ["phone", "رقم الهاتف", "tel"], ...(f.get === "delivery" ? [["address", "العنوان في البلدة", "street-address"]] : [])].map(([k, t, ac]) => `<label class="f">${t}<input type="text" id="f-${k}" data-f="${k}" autocomplete="${ac}" ${k === "phone" ? 'inputmode="tel" dir="ltr"' : ""} maxlength="${k === "address" ? 300 : 120}" value="${esc(f[k])}"></label>`).join("")}
+    <label class="f">ملاحظات (اختياري)<textarea id="f-notes" data-f="notes" rows="2" maxlength="500">${esc(f.notes)}</textarea></label>
+    <p class="err" id="ce" role="alert">${esc(err)}</p><button class="btn w" id="place" style="margin-top:16px" data-a="place" ${sending || waiting || changed || !QT ? "disabled" : ""}>${sending ? "جار إرسال الطلب…" : changed ? "وافق على المجموع الجديد أولا" : "متابعة إلى الدفع"}</button>`);
+}
+// Until a payment company is connected: the order as a WhatsApp message that the customer sends. It is not saved in the panel.
+function waOrder() {
+  const n = x => Math.round(x * 100) / 100 + " ₪", a = CAT.areas.find(x => x.id === areaId());
+  const t = ["مرحبا، أريد أن أطلب:", ...QT.items.map(i => `• ${i.name} – ${CAT.business ? cartons(i.units / P(i.id).pack_size) : boxes(i.units)}: ${n(i.line_total)}`), ...(+QT.discount ? [`خصم (${QT.promotions.map(o => o.name).join("، ")}): −${n(QT.discount)}`] : []), a ? `توصيل إلى ${a.name}: ${+QT.delivery_fee ? n(QT.delivery_fee) : "مجاني"}` : "استلام ذاتي", `المجموع: ${n(QT.total)}`];
+  return `https://wa.me/${String(CAT.whatsapp || C.whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent(t.join("\n"))}`;
+}
+const FAIL = { closed: "لا نستقبل طلبات جديدة حاليا.", payment_closed: "الدفع في الموقع لم يُفتح بعد.", bad_name: "اكتب الاسم الكامل.", bad_phone: "رقم الهاتف غير صحيح.", bad_address: "اكتب العنوان.", bad_area: "اختر البلدة من جديد.", too_many_orders: "وصلتنا عدة طلبات من هذا الرقم. حاول بعد ساعة أو راسلنا.", unavailable: "أحد المنتجات لم يعد متوفرا.", price_changed: "" };
+async function place() {
+  if (sending || waiting || changed || !QT) return; const f = S.form, bad = [];
+  const no = { area: f.get === "delivery" && !f.area, name: f.name.trim().length < 2, phone: !/^(\+?972|0)\d{8,9}$/.test(f.phone.replace(/[^\d+]/g, "")), address: f.get === "delivery" && f.address.trim().length < 2 }, T = { area: "البلدة", name: "الاسم", phone: "رقم هاتف صحيح", address: "العنوان" };
+  for (const k in no) { const el = $("#f-" + k); if (el) el.setAttribute("aria-invalid", no[k]); if (no[k]) bad.push(k); }
+  if (bad.length) { err = "ينقص: " + bad.map(k => T[k]).join("، "); $("#ce").textContent = err; $("#f-" + bad[0]).focus(); return; }
+  sending = true; err = ""; S.req ||= crypto.randomUUID(); save(); draw();
+  try {
+    const o = await api.order(items(), { name: f.name, phone: f.phone, fulfilment: f.get, area_id: areaId(), address: f.get === "delivery" ? f.address : "", notes: f.notes, payment: "online", expected_total: QT.total, request_id: S.req });
+    S.last = { no: o.order, total: o.total, items: o.items.map(i => ({ name: i.name, units: i.units })) }; S.cart = {}; S.seen = S.req = null; S.form.notes = ""; QT = null; sending = false; save(); location.hash = "done";
+  } catch (e) {
+    console.error(e); sending = false; const k = Object.keys(FAIL).find(x => String(e.message).startsWith(x)); err = k ? FAIL[k] : "لم يتم إرسال الطلب. تحقق من الاتصال وحاول مرة أخرى."; load(true);
   }
-  if (bad.length) { $("#ce").textContent = "ينقص: " + bad.join("، "); if (first) first.focus(); return; }
-  const d = new Date(), z = n => String(n).padStart(2, "0");
-  S.last = { no: `${z(d.getDate())}${z(d.getMonth() + 1)}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`, l: lines(), t, f: { ...S.form }, type: S.type };
-  S.cart = {}; S.step = 0; save(); location.hash = "done";
+  draw();
 }
-function message(o) {
-  return [`طلب جديد من الموقع – رقم ${o.no}`, C.samplePrices ? "(الأسعار تجريبية)" : null, "", ...o.l.map(i => `• ${i.name}: ${cartons(i.q)} × ${money(i.u)} = ${money(i.q * i.u)}`), "", `التوصيل: ${o.t.del ? money(o.t.del) : "مجاني"}`, `المجموع: ${money(o.t.total)}`, "", `المحل: ${o.f.shop}${o.type ? ` (${o.type})` : ""}`, `المسؤول: ${o.f.name}`, `هاتف: ${o.f.phone}`, o.f.tax ? `مشغّل / ح.ف: ${o.f.tax}` : null, `العنوان: ${o.f.address} – ${o.f.area}`, `الدفع: ${PAY[o.f.pay][0]}`, o.f.notes ? `ملاحظات: ${o.f.notes}` : null].filter(x => x !== null).join("\n");
-}
-function drawDone() {
+function done() {
   const o = S.last;
-  $("#done").innerHTML = `<div class="in done">${!o ? `<h2>لا يوجد طلب</h2><a class="btn" style="margin-top:16px" href="#order">ابدأ الطلب</a>` : `<div class="c">${ic("ok")}</div><h2>طلبك جاهز للإرسال</h2><p>رقم الطلب <b dir="ltr">${o.no}</b></p><p>بقيت خطوة واحدة: اضغط الزر ليصلنا الطلب في واتساب.</p>
-  <a class="btn g w" style="margin-top:14px" id="wa" target="_blank" rel="noopener" href="https://wa.me/${C.whatsapp}?text=${encodeURIComponent(message(o))}">${ic("chat")}أرسل الطلب في واتساب</a>
-  <div class="box sum">${o.l.map(i => `<div><span>${esc(i.name)} · ${cartons(i.q)} × ${money(i.u)}</span><span>${money(i.q * i.u)}</span></div>`).join("")}<div><span>التوصيل</span><span>${o.t.del ? money(o.t.del) : "مجاني"}</span></div><div class="t"><span>المجموع</span><span>${money(o.t.total)}</span></div></div>
-  <p><button class="lnk" data-a="edit">تعديل الطلب</button> <a class="lnk" href="#home">الصفحة الرئيسية</a></p>`}</div>`;
+  put($("#done"), `<div class="in done">${!o ? '<h2>لا يوجد طلب</h2><a class="btn" style="margin-top:16px" href="#products">تصفح المنتجات</a>' : `<div class="c">${ic("ok")}</div><h2>وصلنا طلبك</h2><p>رقم الطلب <b dir="ltr">${esc(o.no)}</b></p><p>الطلب بانتظار الدفع، ونبدأ تجهيزه بعد إتمامه.</p><div class="box sum">${o.items.map(i => `<div><span>${esc(i.name)}</span><span>${boxes(+i.units)}</span></div>`).join("")}<div class="t"><span>المجموع</span><span>${money(o.total)}</span></div></div><p><a class="lnk" href="#home">الصفحة الرئيسية</a></p>`}</div>`);
+}
+function faq() {
+  const a = CAT.areas, tiers = CAT.products.some(p => p.steps.length > 1), Q = [
+    ["كم الأسعار؟", tiers ? "السعر مكتوب تحت كل منتج، وينزل حسب الكمية كما في الجدول." : "السعر مكتوب تحت كل منتج."],
+    ["ما الحد الأدنى للطلب؟", "للبيت: علبة واحدة. للمحلات: كرتونة كاملة."],
+    ["إلى أين توصّلون؟", a.length ? a.map(x => `${esc(x.name)} (${+x.fee ? money(x.fee) : "مجاني"})`).join("، ") + ". ويمكن الاستلام الذاتي." : "حاليا استلام ذاتي فقط."],
+    ["كيف أدفع؟", CAT.online_payment ? "ببطاقة الائتمان في الموقع." : "الدفع في الموقع غير متاح حاليا. أرسل طلبك من السلة في واتساب ونتفق معك على الدفع."],
+    ["عندي محل، كيف أحصل على أسعار الجملة؟", "دخول المحلات إلى الموقع سيُفتح قريبا. حتى ذلك الحين راسلنا في واتساب."]
+  ]; put($("#faq"), Q.map(([q, t]) => `<details name="faq"><summary>${q}</summary><p>${t}</p></details>`).join(""));
 }
 
-/* الصفحات */
-const view = () => ["order", "checkout", "done"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+/* ---- pages and actions ---- */
 function show() {
-  const v = view();
-  for (const k of ["home", "order", "checkout", "done"]) $("#" + k).hidden = k !== v;
-  document.body.classList.toggle("inflow", v !== "home");
-  $("#menu").classList.remove("on"); $("#burger").setAttribute("aria-expanded", false);
-  if (v === "order") drawOrder(); if (v === "checkout") drawCheckout(); if (v === "done") drawDone();
-  sync();
+  const v = view(); for (const k of ["home", "cart", "shop", "done"]) $("#" + k).hidden = k !== v;
+  document.body.classList.toggle("inflow", v !== "home"); $("#menu").classList.remove("on"); $("#burger").setAttribute("aria-expanded", false); draw();
   const a = v === "home" && location.hash.length > 1 && location.hash !== "#home" && document.getElementById(location.hash.slice(1));
   a ? a.scrollIntoView() : scrollTo({ top: 0, behavior: "instant" });
 }
 addEventListener("hashchange", show);
-function next() {
-  if ((S.step === 2 || S.step === 3) && !lines().length) return $("#e").textContent = "اختر منتجا واحدا على الأقل.";
-  step(S.step + 1);
-}
 const A = {
-  who: v => step(v === "shop" ? 1 : "private"), type: v => { S.type = v; step(2); }, next,
-  pick: v => { S.cart[v] = S.cart[v] > 0 ? 0 : C.moq; save(); const y = scrollY; drawOrder(); sync(); scrollTo({ top: y, behavior: "instant" }); $(`#order [data-v="${v}"]`).focus({ preventScroll: true }); },
-  area: v => { S.form.area = v; S.step = 0; save(); location.hash = "checkout"; },
-  toggle: v => { S.cart[v] = S.cart[v] > 0 ? 0 : C.moq; save(); clearErr(); if (view() === "checkout") drawCheckout(); sync(); },
-  back: () => S.step === "private" ? step(0) : S.step ? step(S.step - 1) : location.hash = "home",
-  skip: () => location.hash = "checkout", more: () => { S.step = 2; save(); location.hash = "order"; }, place,
-  edit: () => { S.last.l.forEach(i => S.cart[i.id] = i.q); save(); location.hash = "checkout"; }
+  add: v => { setQ(v, 1); $(`#u-h-${CSS.escape(v)}`)?.focus({ preventScroll: true }); }, more: v => setQ(v, (S.cart[v] || 0) / step(P(v)) + 1),
+  less: v => { const card = view() === "home"; setQ(v, (S.cart[v] || 0) / step(P(v)) - 1); if (card && !S.cart[v]) $(`#a-${CSS.escape(v)}`)?.focus({ preventScroll: true }); },
+  retry: () => { failed = quoteFailed = false; draw(); load(true); }, agree: () => { changed = null; draw(); $("#place")?.focus({ preventScroll: true }); }, seen: () => { gone = []; draw(); }, place,
+  kind: v => { S.kind = v; save(); $("#entry").close(); if (v === "shop") location.hash = "shop"; else if (view() === "shop") location.hash = "home"; draw(); }, choose: () => { $("#menu").classList.remove("on"); $("#entry").showModal(); }
 };
-document.addEventListener("click", e => {
-  const b = e.target.closest("[data-a]"); if (b) return A[b.dataset.a](b.dataset.v);
-  const d = e.target.closest("[data-d]"); if (d) { const id = d.closest("[data-w]").dataset.w; setQ(id, (S.cart[id] || C.moq) + +d.dataset.d); }
-});
-document.addEventListener("input", e => {
-  const w = e.target.closest("[data-w]"); if (w) { if (e.target.type === "range") setQ(w.dataset.w, e.target.value); return; }
-  if (e.target.dataset.f) { S.form[e.target.dataset.f] = e.target.value; e.target.removeAttribute("aria-invalid"); clearErr(); save(); }
-});
-document.addEventListener("change", e => { const w = e.target.closest(".st") && e.target.closest("[data-w]"); if (w) setQ(w.dataset.w, e.target.value.replace(/\D/g, "")); });
-document.addEventListener("focusout", e => { if (e.target.closest(".st")) setTimeout(sync); });
-$("#barGo").onclick = () => view() === "order" ? next() : location.hash = "checkout";
+document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled) A[b.dataset.a](b.dataset.v); });
+document.addEventListener("input", e => { const k = e.target.dataset.f; if (!k) return; S.form[k] = e.target.value; e.target.removeAttribute("aria-invalid"); err = ""; if ($("#ce")) $("#ce").textContent = ""; save(); if (k === "get" || k === "area") { requote(true); draw(); } });
+document.addEventListener("change", e => { const el = e.target, id = el.dataset.q; if (!id) return; setQ(id, el.value.replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g, "")); if (el.isConnected && P(id)) el.value = (S.cart[id] || 0) / step(P(id)); });
 $("#burger").onclick = () => $("#burger").setAttribute("aria-expanded", $("#menu").classList.toggle("on"));
-
-/* أسئلة شائعة */
-const FAQ = [
-  ["كم الأسعار؟", `السعر حسب الكمية: كل كرتون إضافي ينزّل سعر الكرتون. اسحب الشريط تحت أي منتج وسترى السعر فورا.`],
-  ["ما الحد الأدنى للطلب؟", `${cartons(C.moq)} من كل منتج تختاره.`],
-  ["كم يكلّف التوصيل؟", `مجاني للطلبات من ${money(C.freeDeliveryFrom)} فما فوق. تحت هذا المبلغ ${money(C.deliveryFee)}${C.samplePrices ? " (رسوم تجريبية)" : ""}.`],
-  ["إلى أين توصّلون؟", C.areas.join("، ") + "."],
-  ["كيف أدفع؟", "نقدا عند التسليم. الدفع ببطاقة الائتمان سيُضاف قريبا."],
-  ["أنا زبون خاص، أين أشتري؟", "تجدون منتجاتنا في طمرة – سوق نادر بقاعي."]
-];
-$("#faq").innerHTML = FAQ.map(([q, a]) => `<details name="faq"><summary>${q}</summary><p>${a}</p></details>`).join("");
 $("#ask").onclick = () => $("#dlg").showModal();
 $("#dlg").onclick = e => { if (e.target === $("#dlg") || e.target.closest("[data-x]")) $("#dlg").close(); };
-$$("[data-wa]").forEach(a => a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent("مرحبا، عندي سؤال عن منتجاتكم")}`);
+$("#entry").addEventListener("cancel", () => { S.kind ||= "home"; save(); });
+$$("[data-wa]").forEach(a => a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(a.dataset.wa || "مرحبا، عندي سؤال عن منتجاتكم")}`);
 $$("[data-ph]").forEach(a => { a.href = "tel:+" + C.whatsapp; a.textContent = C.phoneText; });
-$("#cards").innerHTML = C.products.map(p => `<article class="card"><img src="${p.img}" alt="${esc(p.name)}" loading="lazy"><div><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><div class="tags">${p.tags.map(t => `<span>${t}</span>`).join("")}</div>${slider(p, "h")}</div></article>`).join("");
-$("#sample").innerHTML = sample;
-$("#fMoq").textContent = C.moq; $("#fMoqL").textContent = (C.moq >= 3 && C.moq <= 10 ? "كراتين" : "كرتون") + " – الحد الأدنى لكل منتج"; $("#fFree").textContent = money(C.freeDeliveryFrom); $("#fAreas").textContent = C.areas.length; $("#fList").textContent = C.areas.join("، ");
-show();
+show(); if (!S.kind && view() === "home") $("#entry").showModal();
+load(); api.onChange(signal);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastLoad > 3000) load(); });
+setInterval(() => { if (!document.hidden && !sending) load(); }, 60000);
 }
