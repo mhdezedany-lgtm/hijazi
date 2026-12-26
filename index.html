@@ -5,7 +5,7 @@
 <title>المذاق الحجازي</title>
 <meta name="claude:search" content="متجر بالعربية لحلويات التمر «المذاق الحجازي»: منتجات بأسعارها الحالية حسب الكمية، عروض، سلة مشتريات واختيار التوصيل أو الاستلام. ألوان بني التمر والذهبي والكريمي، خط نسخ تراثي.">
 <meta name="description" content="حلويات تمر بطعم حجازي أصيل، من القمح والتمر والسمسم، لعائلتك ولمحلك">
-<link rel="icon" href="img/logo.webp">
+<link rel="icon" href="img/logo.webp"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="img/icon-180.png"><meta name="theme-color" content="#46230F"><meta name="apple-mobile-web-app-title" content="المذاق الحجازي">
 <style>@font-face{font-family:H;font-weight:700;font-display:swap;src:url(fonts/amiri-latin-700-normal.woff2) format('woff2');}
 @font-face{font-family:H;font-weight:700;font-display:swap;src:url(fonts/amiri-arabic-700-normal.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC;}
 @font-face{font-family:B;font-weight:400;font-display:swap;src:url(fonts/noto-naskh-arabic-latin-400-normal.woff2) format('woff2');}
@@ -15,29 +15,31 @@
 @font-face{font-family:B;font-weight:700;font-display:swap;src:url(fonts/noto-naskh-arabic-latin-700-normal.woff2) format('woff2');}
 @font-face{font-family:B;font-weight:700;font-display:swap;src:url(fonts/noto-naskh-arabic-arabic-700-normal.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC;}
 :root{--head:H,Tahoma,sans-serif;--body:B,Tahoma,sans-serif;--hs:1.16}</style><link rel="stylesheet" href="style.css"></head><body>
+<button class="skip" data-a="skip">تخطَّ إلى المحتوى</button>
 <div id="notice" role="status" hidden></div>
 <header><div class="in"><a class="logo" href="#home"><img src="img/logo.webp" alt="" width="52" height="52">المذاق الحجازي</a>
-<nav class="m" id="menu"><a href="#home">الرئيسية</a><a href="#story">قصتنا</a><a href="#products">منتجاتنا</a><a href="#shops">للمحلات</a><a href="#contact">تواصل معنا</a><a href="#cart">السلة<span data-n></span></a></nav>
+<nav class="m" id="menu" aria-label="القائمة الرئيسية"><a href="#home">الرئيسية</a><a href="#story">قصتنا</a><a href="#products">منتجاتنا</a><a href="#shops">للمحلات</a><a href="#contact">تواصل معنا</a><a href="#shop" data-acct>دخول المحلات</a><a href="#cart">السلة<span data-n></span></a></nav>
 <a class="btn" href="#cart">السلة<span data-n></span></a><button class="btn g" id="ask" data-i="chat" aria-label="عندك سؤال؟">عندك سؤال؟</button><button id="burger" data-i="menu" aria-label="القائمة" aria-expanded="false" aria-controls="menu"></button></div></header>
 <main id="home">
-<section class="hero"><div class="in"><div><h1>حلاوة التمر… بدون سكر مضاف</h1><p>حلويات تمر بطعم حجازي أصيل، من القمح والتمر والسمسم، لعائلتك ولمحلك</p><div class="acts"><a class="btn" href="#products">تسوّق الآن</a><a class="btn o" href="#shop">دخول المحلات</a></div></div><img src="img/special.webp" alt="ولد يحمل بسكويت تمريتي سبيشل بجانب العلبة"></div></section>
+<section class="hero"><div class="in"><div><h1 tabindex="-1">حلاوة التمر… بدون سكر مضاف</h1><p>حلويات تمر بطعم حجازي أصيل، من القمح والتمر والسمسم، لعائلتك ولمحلك</p><div class="acts"><a class="btn" href="#products">تسوّق الآن</a><a class="btn o" href="#shop">دخول المحلات</a></div></div><img src="img/special.webp" alt="ولد يحمل بسكويت تمريتي سبيشل بجانب العلبة"></div></section>
 <div class="tri"></div>
 <section class="s story" id="story"><div class="in"><h2>قصتنا</h2><p>نستلهم في المذاق الحجازي عراقة الضيافة الحجازية الأصيلة، حيث تلتقي النخيل المباركة بحلاوة التمر الطبيعي. نختار التمور والقمح والسمسم لنقدم لكم حلويات تجمع بين الطعم التراثي الدافئ والجودة، لتناسب مائدة العائلة ورفوف المحلات.</p>
 <div class="three"><div class="tile" data-i="no"><span class="k">بدون سكر مضاف</span></div><div class="tile" data-i="leaf"><span class="k">مكونات طبيعية</span></div><div class="tile" data-i="seal"><span class="k">صُنع في السعودية</span></div></div></div></section>
 <section class="s" id="offers" hidden><div class="in"><h2>العروض</h2><div class="offers" id="offerList"></div></div></section>
-<section class="s" id="products"><div class="in"><h2>منتجاتنا</h2><p class="lead">اختر الكمية وأضفها إلى السلة. الأسعار محدّثة دائما.</p><p class="alert" id="kindNote" hidden>هذه أسعار المفرّق. أسعار الجملة تظهر بعد دخول المحل، ودخول المحلات سيُفتح قريبا.</p><div class="grid" id="cards"></div></div></section>
+<section class="s" id="products"><div class="in"><h2>منتجاتنا</h2><p class="lead">اختر الكمية وأضفها إلى السلة. الأسعار محدّثة دائما.</p><p class="alert" id="kindNote" hidden>هذه أسعار المفرّق. أسعار الجملة تظهر بعد دخول المحل واعتماده. <a href="#shop">دخول المحلات</a></p><div class="grid" id="cards"></div></div></section>
 <section class="s why"><div class="in four"><div data-i="no">بدون سكر مضاف</div><div data-i="date">حلاوة من التمر</div><div data-i="seal">جودة ثابتة</div><div data-i="truck">توصيل أو استلام ذاتي</div></div></section>
 <div class="tri"></div>
 <section class="s" id="shops"><div class="in shops"><img src="img/carton.webp" alt="كرتون كرات تمريتي 3 كغم للجملة" loading="lazy"><div><h2>لأصحاب المحلات</h2><div class="facts" id="facts"></div><div class="acts"><a class="btn" href="#shop">دخول المحلات</a><a class="btn d" data-wa target="_blank" rel="noopener" data-i="chat">اسألنا في واتساب</a></div></div></div></section>
 <section class="priv"><div class="in">تجدون منتجاتنا أيضا في طمرة – سوق نادر بقاعي</div></section>
 <section class="s contact" id="contact"><div class="in"><h2>تواصل معنا</h2><a class="ph" data-ph></a><div class="acts"><a class="btn g" data-wa target="_blank" rel="noopener" data-i="chat">واتساب</a></div></div></section>
 </main>
-<main class="flow" id="cart" hidden><div class="in"><h2>السلة</h2><div id="cAlert"></div><div class="box" id="cItems"></div><div class="box" id="cGet"></div><div class="box sum" id="cSum" aria-live="polite"></div><div class="box" id="cPay"></div></div></main>
-<main class="flow" id="shop" hidden><div class="in"><h2>دخول المحلات</h2><div class="box"><h3>أسعار الجملة للمحلات</h3><p>تسجيل المحلات في الموقع سيُفتح قريبا. حتى ذلك الحين راسلنا باسم المحل والبلدة، ونجيبك عن أسعار الجملة.</p><div class="acts" style="margin-top:18px"><a class="btn g" data-wa="مرحبا، عندي محل وأريد أسعار الجملة" target="_blank" rel="noopener" data-i="chat">راسلنا في واتساب</a><button class="btn d" data-a="kind" data-v="home">أشتري للبيت</button></div></div></div></main>
+<main class="flow" id="cart" hidden><div class="in"><h2 tabindex="-1">السلة</h2><div id="cAlert"></div><div class="box" id="cItems"></div><div class="box" id="cGet"></div><div class="box sum" id="cSum" aria-live="polite"></div><div class="box" id="cPay"></div></div></main>
+<main class="flow" id="shop" hidden><div class="in"><h2 id="sh" tabindex="-1">دخول المحلات</h2><div id="acc"></div></div></main>
 <main class="flow" id="done" hidden></main>
-<footer><div class="in"><a class="logo" href="#home"><img src="img/logo.webp" alt="" width="52" height="52">المذاق الحجازي</a><nav><a href="#story">قصتنا</a><a href="#products">منتجاتنا</a><a href="#shops">للمحلات</a><a href="#contact">تواصل معنا</a><button class="lnk" data-a="choose">محل أو بيت؟</button></nav><span>© المذاق الحجازي</span></div></footer>
-<div id="bar" hidden><div class="in"><div id="barT"></div><a class="btn" href="#cart">إلى السلة</a></div></div>
+<footer><div class="in"><a class="logo" href="#home"><img src="img/logo.webp" alt="" width="52" height="52">المذاق الحجازي</a><nav><a href="#story">قصتنا</a><a href="#products">منتجاتنا</a><a href="#shops">للمحلات</a><a href="#contact">تواصل معنا</a><button class="lnk" data-a="choose">محل أو بيت؟</button><button class="lnk" id="toHome" data-a="install" hidden>أضف الموقع إلى الشاشة الرئيسية</button></nav><nav aria-label="معلومات قانونية"><a href="info.html#terms">شروط الاستخدام</a><a href="info.html#privacy">الخصوصية</a><a href="info.html#cancel">الإلغاء والإرجاع</a><a href="info.html#access">إتاحة الموقع</a></nav><span>© المذاق الحجازي</span></div></footer>
+<div id="bar" hidden><div class="in"><div id="barT" role="status"></div><a class="btn" href="#cart">إلى السلة</a></div></div>
 <dialog id="dlg" aria-labelledby="dt"><div class="dh"><h2 id="dt">عندك سؤال؟</h2><button data-x aria-label="إغلاق">×</button></div><div class="db"><div id="faq"></div><a class="btn g w" style="margin-top:18px" data-wa target="_blank" rel="noopener" data-i="chat">سؤال آخر؟ اكتب لنا في واتساب</a></div></dialog>
 <dialog id="entry" aria-labelledby="et"><div class="eb"><img src="img/logo.webp" alt="" width="84" height="84"><h2 id="et">أهلا وسهلا في المذاق الحجازي</h2><div class="opts"><button class="opt" data-a="kind" data-v="home" data-i="home"><span>للبيت؟<small>اشترِ بالمفرّق بدون تسجيل</small></span></button><button class="opt" data-a="kind" data-v="shop" data-i="shop"><span>محل أو دكان؟<small>سجّل دخولك لأسعار الجملة</small></span></button></div></div></dialog>
+<dialog id="inst" aria-labelledby="it"><div class="dh"><h2 id="it">إضافة إلى الشاشة الرئيسية</h2><button data-x aria-label="إغلاق">×</button></div><div class="db"><ol><li>اضغط زر المشاركة في أسفل المتصفح.</li><li>اختر «إضافة إلى الشاشة الرئيسية».</li><li>اضغط «إضافة».</li></ol></div></dialog>
 <noscript><p style="padding:20px;text-align:center">الموقع يحتاج إلى تفعيل JavaScript. للطلب والأسئلة: 052-524-3100</p></noscript>
-<script src="config.js"></script><script src="supabase.js"></script><script src="api.js"></script><script src="app.js"></script></body></html>
+<script src="config.js"></script><script src="supabase.js"></script><script src="api.js"></script><script src="account.js"></script><script src="app.js"></script></body></html>
